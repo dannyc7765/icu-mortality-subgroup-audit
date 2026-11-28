@@ -83,7 +83,8 @@ independent methods (DuckDB SQL and pandas on the raw CSV);
 | What metrics describe | The modelling *procedure*, not one fitted model | Pooled predictions come from 5 different models; fold-to-fold calibration differences can blur pooled AUROC/Brier. Stated in the report. |
 | Metrics on pooled predictions | Overall, subgroup and per-hospital, each with 1,000-sample bootstrap 95% CIs (percentile) | One consistent set of predictions behind every number. Resamples with only one class are skipped. |
 | Same resamples for every predictor | Bootstrap seed fixed per call | Model comparisons within a group use identical resamples. |
-| No significance tests | Intervals described as overlapping or not; no p-values | Minimum scope; a paired bootstrap of differences would be the next step. |
+| Model vs APACHE IVa | Both models re-scored on exactly the stays with an APACHE score; paired bootstrap (1,000 resamples, same stays for both predictors in each resample) of the AUROC difference, percentile 95% CI | Comparing two separate CIs for overlap is not a test of the difference and ignores that both predictors are scored on the same patients; the paired difference is. |
+| Other comparisons | Not formally tested (LR vs GB, subgroups, Label A vs B); no p-values | Minimum scope; stated in the report. |
 
 ## Environment
 
@@ -95,12 +96,15 @@ independent methods (DuckDB SQL and pandas on the raw CSV);
 
 ## Problems caught
 
-Format: what broke / how it was caught / the fix. Entries caught by a validation test are marked **[test]**.
+Format: what broke / how it was caught / the fix. Labels:
+**[test]** = a validation test written *before* the problem was known failed on it;
+**[review, then test]** = found by inspecting the data or output first, with a test written afterwards that confirmed it and now guards it;
+**[review]** = found by reading code or output; no test caught it.
 
 | What broke | How it was caught | Fix |
 | --- | --- | --- |
-| **[test]** 3 cohort stays recorded ICU death (`unitdischargestatus = 'Expired'`) but hospital discharge `'Alive'` (5 in the raw data). Label B would have counted deaths that Label A missed. | `tests/test_plausibility.py::test_icu_death_implies_hospital_death` failed on the real data: "3 stays: ICU death but hospital discharge 'Alive'". | New flow step 6 in `sql/01_cohort.sql` excludes contradictory stays; fixture stay 1101 plants the case so CI keeps checking it. |
-| **[test]** Monitor artifacts inside the window: heart rate 0-18 (36 values), resp rate 0-2 or > 80 (2,378 values, 174 stays), SpO2 below 50 (491 values, lowest 0), cuff MAP 0-18 (23), plus one bicarbonate of 77 and one WBC of 469.8. Zeros would have dragged every `_min` feature down. | `tests/test_plausibility.py::test_values_in_plausible_range` failed for 6 features on the real data. | `sql/02_feature_values.sql` drops values outside `config.PLAUSIBLE_RANGES` and records counts in `cleaning_log`; fixture stay 401 plants a heart rate of 0. |
-| A candidate feature with zero values in the window would have dropped out of the missingness table instead of showing 100% missing. | Code review of the first draft of `00_candidate_missingness.sql` (not a test). | Drive the query from an explicit candidate list with `LEFT JOIN` + `coalesce(..., 0)`. |
-| REPORT.md said "0 of 22" subgroups were interpretable for both labels; the true counts are 12 (A) and 5 (B). An empty `note` written to CSV is read back by pandas as NaN, so `note == ''` never matched. | Reading the generated report against its own subgroup tables (not a test). | `report.read_table` restores `''`; regression test `test_interpretable_count_survives_csv_round_trip` now guards it. |
-| Hospital counts rendered as `186.0`: `sum()` returns HUGEINT, which widened the whole UNION column, and pandas converts HUGEINT to float. | Reading the generated report (not a test). | `CAST(sum(n) AS BIGINT)` in `00b_hospital_counts.sql`. |
+| **[test]** 2,930 implausible values inside the window (total from `cleaning_log`): resp rate 0-2 or > 80 (2,378 values, 174 stays), SpO2 below 50 (491 values, 28 stays, lowest 0), heart rate below 20 (36 values, 17 stays, lowest 0), cuff MAP below 20 (23 values, 12 stays, lowest 0), one bicarbonate of 77 and one WBC of 469.8. Zeros would have dragged every `_min` feature down. | The ranges in `config.PLAUSIBLE_RANGES` were set before any value distributions were inspected. `tests/test_plausibility.py::test_values_in_plausible_range` then failed for 6 features on the real data, with per-feature counts in the failure messages. The per-stay breakdown came from a follow-up query. | `sql/02_feature_values.sql` drops values outside the ranges and records counts in `cleaning_log`; fixture stay 401 plants a heart rate of 0. |
+| **[review, then test]** 3 cohort stays recorded ICU death (`unitdischargestatus = 'Expired'`) but hospital discharge `'Alive'` (5 such stays in the raw data). Label B would have counted deaths that Label A missed. | Found first by an exploratory query of raw category values (5 raw stays), before any label test existed. `tests/test_plausibility.py::test_icu_death_implies_hospital_death` was written afterwards and failed on the real cohort: "3 stays: ICU death but hospital discharge 'Alive'". | New flow step 6 in `sql/01_cohort.sql` excludes contradictory stays; fixture stay 1101 plants the case so CI keeps checking it. |
+| **[review]** A candidate feature with zero values in the window would have dropped out of the missingness table instead of showing 100% missing. | Code review of the first draft of `00_candidate_missingness.sql`. | Drive the query from an explicit candidate list with `LEFT JOIN` + `coalesce(..., 0)`. |
+| **[review, then test]** REPORT.md said "0 of 22" subgroups were interpretable for both labels; the true counts are 12 (A) and 5 (B). An empty `note` written to CSV is read back by pandas as NaN, so `note == ''` never matched. | Reading the generated report against its own subgroup tables. | `report.read_table` restores `''`; regression test `test_interpretable_count_survives_csv_round_trip` now guards it. |
+| **[review]** Hospital counts rendered as `186.0`: `sum()` returns HUGEINT, which widened the whole UNION column, and pandas converts HUGEINT to float. | Reading the generated report. | `CAST(sum(n) AS BIGINT)` in `00b_hospital_counts.sql`. |

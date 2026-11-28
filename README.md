@@ -42,7 +42,9 @@ indicators + standardization) and histogram gradient boosting. Evaluation: 5-fol
 cross-validation grouped by hospital ID, pooled out-of-fold predictions, AUROC / AUPRC /
 Brier with 1,000-sample bootstrap 95% CIs, calibration curves, and subgroups by sex, age band,
 ethnicity, hospital region, bed size and hospital ID. Groups with fewer than 20 deaths are
-marked "too small to interpret". APACHE IVa predicted mortality is the baseline.
+marked "too small to interpret". APACHE IVa predicted mortality is the baseline: both models
+are re-scored on exactly the stays that have an APACHE score, and compared with a paired
+bootstrap (1,000 resamples) of the AUROC difference.
 
 ## Results
 
@@ -60,7 +62,7 @@ All stays, pooled out-of-fold predictions (hospital-grouped 5-fold CV):
 | B: ICU mortality | Logistic regression | 1213 | 62 | 0.689 (0.617-0.757) | 0.147 (0.087-0.248) | 0.050 (0.040-0.061) |
 | B: ICU mortality | Gradient boosting | 1213 | 62 | 0.742 (0.678-0.802) | 0.227 (0.133-0.333) | 0.046 (0.036-0.058) |
 
-Stays with an APACHE IVa score:
+Same stays, restricted to those with an APACHE IVa score:
 
 | label | predictor | n | events | AUROC (95% CI) | AUPRC (95% CI) | Brier (95% CI) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -70,6 +72,15 @@ Stays with an APACHE IVa score:
 | B: ICU mortality | APACHE IVa | 1009 | 53 | 0.868 (0.814-0.911) | 0.411 (0.286-0.538) | 0.041 (0.032-0.050) |
 | B: ICU mortality | Logistic regression | 1009 | 53 | 0.696 (0.615-0.768) | 0.178 (0.100-0.296) | 0.049 (0.038-0.060) |
 | B: ICU mortality | Gradient boosting | 1009 | 53 | 0.766 (0.698-0.830) | 0.243 (0.140-0.368) | 0.048 (0.035-0.060) |
+
+Paired bootstrap (1000 resamples) of the AUROC difference, model minus APACHE IVa, on those same stays:
+
+| label | model | n | events | model AUROC | APACHE IVa AUROC | difference, model - APACHE (paired 95% CI) | CI excludes 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: in-hospital mortality | Logistic regression | 1014 | 98 | 0.704 | 0.838 | -0.134 (-0.191 to -0.078) | yes |
+| A: in-hospital mortality | Gradient boosting | 1014 | 98 | 0.753 | 0.838 | -0.085 (-0.139 to -0.036) | yes |
+| B: ICU mortality | Logistic regression | 1009 | 53 | 0.696 | 0.868 | -0.172 (-0.246 to -0.093) | yes |
+| B: ICU mortality | Gradient boosting | 1009 | 53 | 0.766 | 0.868 | -0.102 (-0.163 to -0.041) | yes |
 
 <!-- results:end -->
 
