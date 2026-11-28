@@ -1,4 +1,4 @@
-"""Single entry point: raw data -> extraction -> validation -> models -> report."""
+"""Single entry point: raw data -> extraction -> validation -> models -> evaluation -> report."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from audit import evaluate, extract, models, plots, report  # noqa: E402
 from audit.explore import write_missingness_report  # noqa: E402
 
 
@@ -24,9 +25,26 @@ def main() -> int:
         return 1
 
     step("2. Candidate feature missingness (pre-cohort)")
-    print(write_missingness_report().to_string(index=False))
+    write_missingness_report()
 
-    # Later checkpoints add: extraction, validation (pytest), models, evaluation, report.
+    step("3. Extract cohort, features, labels, APACHE (sql/01-03)")
+    print(extract.run().to_string(index=False))
+
+    step("4. Validate (pytest on fixture and real data)")
+    if subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=ROOT).returncode:
+        print("Validation failed: stopping before modelling.")
+        return 1
+
+    step("5. Models: hospital-grouped 5-fold out-of-fold predictions")
+    models.run()
+
+    step("6. Evaluate: metrics, bootstrap CIs, subgroups, calibration")
+    evaluate.run()
+    plots.run(evaluate.load_evaluation_frame())
+
+    step("7. Report: reports/REPORT.md, reports/per_hospital.md, README results")
+    report.run()
+    print("Done.")
     return 0
 
 
