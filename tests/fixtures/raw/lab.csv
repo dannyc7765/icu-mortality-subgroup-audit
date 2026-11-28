@@ -1,0 +1,11 @@
+labid,patientunitstayid,labresultoffset,labname,labresult
+1,101,-60,creatinine,9.9
+2,101,120,creatinine,1.0
+3,101,200,lactate,2.0
+4,101,120,sodium,140
+5,401,1600,creatinine,1.5
+6,401,300,sodium,135
+7,701,50,lactate,4.5
+8,701,60,creatinine,2.5
+9,801,90,creatinine,1.2
+10,1001,30,sodium,138

@@ -1,0 +1,6 @@
+apachepatientresultsid,patientunitstayid,apacheversion,predictedhospitalmortality,predictedicumortality
+1,101,IV,0.10,0.05
+2,101,IVa,0.12,0.06
+3,401,IVa,-1,-1
+4,701,IVa,0.60,0.40
+5,801,IVa,0.30,0.20

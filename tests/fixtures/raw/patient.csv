@@ -1,0 +1,14 @@
+patientunitstayid,patienthealthsystemstayid,uniquepid,gender,age,ethnicity,hospitalid,wardid,hospitaldischargeyear,hospitaldischargestatus,unitadmitsource,unitvisitnumber,unitstaytype,unitdischargeoffset,unitdischargestatus
+101,1,P01,Male,65,Caucasian,1,11,2014,Alive,Emergency Department,1,admit,2000,Alive
+102,2,P01,Male,66,Caucasian,1,11,2015,Alive,Emergency Department,1,admit,3000,Alive
+201,3,P02,Female,16,Caucasian,1,11,2014,Alive,Emergency Department,1,admit,2000,Alive
+301,4,P03,Female,,Caucasian,2,21,2014,Alive,Floor,1,admit,2000,Alive
+401,5,P04,Female,> 89,African American,2,21,2014,Alive,Floor,1,admit,1800,Alive
+501,6,P05,Male,50,Caucasian,2,21,2014,Alive,Floor,1,admit,600,Alive
+601,7,P06,Male,70,Caucasian,3,31,2014,Alive,Operating Room,1,admit,600,Alive
+602,7,P06,Male,70,Caucasian,3,31,2014,Alive,Operating Room,2,readmit,5000,Alive
+701,8,P07,Female,80,,3,31,2015,Expired,Emergency Department,1,admit,2500,Expired
+801,9,P08,Male,55,Hispanic,1,11,2014,Expired,Emergency Department,1,admit,4000,Alive
+901,10,P09,Female,45,Caucasian,2,21,2014,,Floor,1,admit,2000,Alive
+1001,11,P10,Male,30,Asian,3,31,2015,Alive,Operating Room,1,admit,1500,Alive
+1101,12,P11,Female,60,Caucasian,2,21,2014,Alive,Emergency Department,1,admit,2000,Expired

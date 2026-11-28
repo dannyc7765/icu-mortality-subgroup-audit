@@ -1,0 +1,4 @@
+hospitalid,numbedscategory,teachingstatus,region
+1,100 - 249,false,Midwest
+2,,true,South
+3,>= 500,false,
