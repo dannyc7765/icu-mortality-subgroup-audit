@@ -12,6 +12,7 @@ from audit.evaluate import (
     TOO_SMALL,
     add_age_band,
     bootstrap_ci,
+    paired_auroc_difference,
     point_metrics,
     summarize,
 )
@@ -105,6 +106,21 @@ def test_interpretable_count_survives_csv_round_trip(tmp_path) -> None:
     overall.to_csv(tmp_path / "o.csv", index=False)
     table = label_comparison(read_table(tmp_path / "o.csv"), read_table(tmp_path / "s.csv"))
     assert table["A interpretable subgroups"].iloc[0] == "1 of 2"
+
+
+def test_paired_difference_identical_predictors_is_zero() -> None:
+    """A predictor compared with itself has difference 0 and a CI of exactly [0, 0]."""
+    y, p = toy(200, 30)
+    assert paired_auroc_difference(y, p, p, n_boot=100) == (0.0, 0.0, 0.0)
+
+
+def test_paired_difference_detects_better_model() -> None:
+    """A clearly better predictor has a positive difference whose paired CI excludes 0."""
+    y, good = toy(300, 40)
+    noise = np.random.default_rng(1).random(300)  # uninformative reference
+    diff, lo, hi = paired_auroc_difference(y, good, noise, n_boot=200)
+    assert diff > 0 and lo > 0
+    assert lo <= diff <= hi
 
 
 def test_readme_has_results_markers() -> None:

@@ -89,6 +89,49 @@ def apache_table(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def paired_auroc_difference(
+    y: np.ndarray,
+    p_model: np.ndarray,
+    p_ref: np.ndarray,
+    n_boot: int = N_BOOT,
+    seed: int = config.SEED,
+) -> tuple[float, float, float]:
+    """AUROC(model) - AUROC(ref) and a paired percentile 95% CI (same resample for both)."""
+    y, p_model, p_ref = (np.asarray(a) for a in (y, p_model, p_ref))
+    rng = np.random.default_rng(seed)
+    diffs = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(y), len(y))
+        if 0 < y[idx].sum() < len(idx):
+            diffs.append(roc_auc_score(y[idx], p_model[idx]) - roc_auc_score(y[idx], p_ref[idx]))
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return roc_auc_score(y, p_model) - roc_auc_score(y, p_ref), float(lo), float(hi)
+
+
+def apache_paired_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Each model vs APACHE IVa on the stays with an APACHE score: paired AUROC difference."""
+    rows = []
+    for label, apache_col in APACHE_FOR_LABEL.items():
+        sub = df[df[apache_col].notna()]
+        y, p_ref = sub[label].to_numpy(), sub[apache_col].to_numpy()
+        for name, col in predictor_columns(label).items():
+            diff, lo, hi = paired_auroc_difference(y, sub[col].to_numpy(), p_ref)
+            rows.append(
+                {
+                    "label": label,
+                    "predictor": name,
+                    "n": len(sub),
+                    "events": int(y.sum()),
+                    "auroc_model": roc_auc_score(y, sub[col]),
+                    "auroc_apache": roc_auc_score(y, p_ref),
+                    "diff": diff,
+                    "diff_lo": lo,
+                    "diff_hi": hi,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def subgroup_table(df: pd.DataFrame) -> pd.DataFrame:
     """Metrics for every grouping x group x label x model."""
     rows = []
@@ -125,6 +168,7 @@ def run() -> dict[str, pd.DataFrame]:
     tables = {
         "overall": overall_table(df),
         "apache": apache_table(df),
+        "apache_paired": apache_paired_table(df),
         "subgroups": subgroup_table(df),
     }
     TABLES_DIR.mkdir(parents=True, exist_ok=True)

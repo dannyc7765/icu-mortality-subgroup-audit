@@ -1,0 +1,5 @@
+label,predictor,n,events,auroc_model,auroc_apache,diff,diff_lo,diff_hi
+label_hosp_mort,logistic,1014,98,0.7044,0.8382,-0.1338,-0.1914,-0.0781
+label_hosp_mort,hgb,1014,98,0.7532,0.8382,-0.0851,-0.1394,-0.0360
+label_icu_mort,logistic,1009,53,0.6963,0.8683,-0.1720,-0.2464,-0.0933
+label_icu_mort,hgb,1009,53,0.7663,0.8683,-0.1020,-0.1631,-0.0414

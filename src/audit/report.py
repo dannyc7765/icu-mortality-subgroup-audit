@@ -92,31 +92,54 @@ def hospital_summary(subgroups: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def interval_sentences(overall: pd.DataFrame, apache: pd.DataFrame) -> list[str]:
-    """Plain statements computed from the CIs (no significance testing is claimed)."""
-    lines = []
-    widths = overall["auroc_hi"] - overall["auroc_lo"]
-    lines.append(
-        f"Overall AUROC 95% intervals are {widths.min():.2f} to {widths.max():.2f} wide "
-        "(on a 0-1 scale), so these intervals alone cannot resolve small differences between "
-        "predictors."
+def paired_view(paired: pd.DataFrame) -> pd.DataFrame:
+    """Display table: model vs APACHE IVa AUROC on the same stays, with the paired difference."""
+    return pd.DataFrame(
+        {
+            "label": paired["label"].map(LABELS),
+            "model": paired["predictor"].map(PREDICTOR_NAMES),
+            "n": paired["n"],
+            "events": paired["events"],
+            "model AUROC": paired["auroc_model"].map("{:.3f}".format),
+            "APACHE IVa AUROC": paired["auroc_apache"].map("{:.3f}".format),
+            "difference, model - APACHE (paired 95% CI)": [
+                f"{d:+.3f} ({lo:+.3f} to {hi:+.3f})"
+                for d, lo, hi in zip(
+                    paired["diff"], paired["diff_lo"], paired["diff_hi"], strict=True
+                )
+            ],
+            "CI excludes 0": np.where(
+                (paired["diff_hi"] < 0) | (paired["diff_lo"] > 0), "yes", "no"
+            ),
+        }
     )
-    for label, title in LABELS.items():
-        a = apache[apache["label"] == label].set_index("predictor")
-        for model in ["logistic", "hgb"]:
-            separated = a.loc["apache_iva", "auroc_lo"] > a.loc[model, "auroc_hi"]
-            relation = "do not overlap" if separated else "overlap"
-            short, name = title.split(": ")
-            lines.append(
-                f"Label {short} ({name}): the AUROC intervals of APACHE IVa and "
-                f"{PREDICTOR_NAMES[model].lower()} {relation} on the {int(a.loc[model, 'n'])} "
-                "stays with an APACHE score."
-            )
+
+
+def paired_sentences(overall: pd.DataFrame, paired: pd.DataFrame) -> list[str]:
+    """Plain statements computed from the paired bootstrap and the overall CI widths."""
+    widths = overall["auroc_hi"] - overall["auroc_lo"]
+    lines = [
+        f"Overall AUROC 95% intervals are {widths.min():.2f} to {widths.max():.2f} wide "
+        "(on a 0-1 scale)."
+    ]
+    for row in paired.itertuples(index=False):
+        short, name = LABELS[row.label].split(": ")
+        excludes = row.diff_hi < 0 or row.diff_lo > 0
+        verdict = "excludes 0" if excludes else "includes 0"
+        lines.append(
+            f"Label {short} ({name}), {PREDICTOR_NAMES[row.predictor].lower()} minus APACHE "
+            f"IVa on the same {row.n} stays: AUROC difference {row.diff:+.3f} "
+            f"(paired 95% CI {row.diff_lo:+.3f} to {row.diff_hi:+.3f}); the interval {verdict}."
+        )
     return lines
 
 
 def report_markdown(
-    flow: pd.DataFrame, overall: pd.DataFrame, apache: pd.DataFrame, subgroups: pd.DataFrame
+    flow: pd.DataFrame,
+    overall: pd.DataFrame,
+    apache: pd.DataFrame,
+    paired: pd.DataFrame,
+    subgroups: pd.DataFrame,
 ) -> str:
     """Assemble REPORT.md from the saved tables."""
     n = int(overall["n"].iloc[0])
@@ -136,8 +159,9 @@ def report_markdown(
         f"- 95% CIs come from {N_BOOT} bootstrap resamples of stays (percentile method).",
         f"- Groups with fewer than {MIN_EVENTS} deaths are marked '{TOO_SMALL}': their point "
         "estimates are shown but no CI is computed, and they should not be compared.",
-        f"- With {n} stays most intervals are wide. Overlapping intervals are described, "
-        "not tested; this report makes no significance claims.",
+        f"- With {n} stays most intervals are wide. Model-vs-APACHE comparisons use a paired "
+        f"bootstrap ({N_BOOT} resamples) of the AUROC difference on the same stays; no other "
+        "comparison in this report is formally tested.",
         "## Cohort",
         df_to_markdown(flow),
         df_to_markdown(prevalence),
@@ -146,9 +170,15 @@ def report_markdown(
         "## Baseline: APACHE IVa predicted mortality",
         "APACHE IVa is computed by eICU from first-day data including diagnosis and "
         "Glasgow Coma Scale, which this project's minimal feature set does not use. It is "
-        "compared on the stays that have an APACHE score.",
+        "compared on the stays that have an APACHE score; both models are re-scored on "
+        "exactly those stays.",
         df_to_markdown(metric_view(apache, ["label", "predictor"])),
-        *[f"- {s}" for s in interval_sentences(overall, apache)],
+        "### Paired comparison with APACHE IVa",
+        f"Each of {N_BOOT} bootstrap resamples draws the same stays for the model and for "
+        "APACHE, and records the AUROC difference; the 95% CI is the 2.5th-97.5th percentile "
+        "of those differences.",
+        df_to_markdown(paired_view(paired)),
+        *[f"- {s}" for s in paired_sentences(overall, paired)],
         "## Calibration",
         "![Calibration curves](figures/calibration.png)",
         "Points are deciles of predicted risk. Points above the dashed line mean the "
@@ -200,8 +230,8 @@ def per_hospital_markdown(subgroups: pd.DataFrame) -> str:
     )
 
 
-def readme_block(overall: pd.DataFrame, apache: pd.DataFrame) -> str:
-    """Results table for the README, built from the same tables as REPORT.md."""
+def readme_block(overall: pd.DataFrame, apache: pd.DataFrame, paired: pd.DataFrame) -> str:
+    """Results tables for the README, built from the same tables as REPORT.md."""
     view = metric_view(overall, ["label", "predictor"]).drop(columns=["note"])
     apache_view = metric_view(apache, ["label", "predictor"]).drop(columns=["note"])
     return "\n\n".join(
@@ -209,8 +239,11 @@ def readme_block(overall: pd.DataFrame, apache: pd.DataFrame) -> str:
             README_START,
             "All stays, pooled out-of-fold predictions (hospital-grouped 5-fold CV):",
             df_to_markdown(view),
-            "Stays with an APACHE IVa score:",
+            "Same stays, restricted to those with an APACHE IVa score:",
             df_to_markdown(apache_view),
+            f"Paired bootstrap ({N_BOOT} resamples) of the AUROC difference, model minus "
+            "APACHE IVa, on those same stays:",
+            df_to_markdown(paired_view(paired)),
             README_END,
         ]
     )
@@ -227,7 +260,8 @@ def update_readme(block: str) -> None:
 def read_table(path: Path) -> pd.DataFrame:
     """Read a metrics CSV; an empty `note` must stay '' (pandas would read it as NaN)."""
     df = pd.read_csv(path, dtype={"group": str})
-    df["note"] = df["note"].fillna("")
+    if "note" in df:
+        df["note"] = df["note"].fillna("")
     return df
 
 
@@ -236,17 +270,18 @@ def run() -> None:
     tables = config.REPORTS_DIR / "tables"
     overall = read_table(tables / "overall.csv")
     apache = read_table(tables / "apache.csv")
+    paired = read_table(tables / "apache_paired.csv")
     subgroups = read_table(tables / "subgroups.csv")
     con = duckdb.connect(str(config.PROCESSED_DB), read_only=True)
     flow = con.sql("SELECT * FROM cohort_flow ORDER BY step").df()
     con.close()
     (config.REPORTS_DIR / "REPORT.md").write_text(
-        report_markdown(flow, overall, apache, subgroups), encoding="utf-8"
+        report_markdown(flow, overall, apache, paired, subgroups), encoding="utf-8"
     )
     (config.REPORTS_DIR / "per_hospital.md").write_text(
         per_hospital_markdown(subgroups), encoding="utf-8"
     )
-    update_readme(readme_block(overall, apache))
+    update_readme(readme_block(overall, apache, paired))
 
 
 if __name__ == "__main__":
