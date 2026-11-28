@@ -1,0 +1,15 @@
+# Data: never commit raw or processed PhysioNet data (ODbL; also keeps the repo small)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

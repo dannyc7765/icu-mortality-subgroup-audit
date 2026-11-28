@@ -1,0 +1,10 @@
+# Direct dependencies, pinned. Transitive deps (e.g. scipy) are resolved by pip
+# per Python version: scipy 1.18 dropped Python 3.11, so it cannot be pinned for both.
+duckdb==2.0.1
+pandas==3.0.0
+numpy==2.4.1
+scikit-learn==1.8.0
+matplotlib==3.10.8
+requests==2.32.5
+pytest==9.1.1
+ruff==0.16.10
