@@ -62,7 +62,7 @@ All stays, pooled out-of-fold predictions (hospital-grouped 5-fold CV):
 | B: ICU mortality | Logistic regression | 1213 | 62 | 0.689 (0.617-0.757) | 0.147 (0.087-0.248) | 0.050 (0.040-0.061) |
 | B: ICU mortality | Gradient boosting | 1213 | 62 | 0.742 (0.678-0.802) | 0.227 (0.133-0.333) | 0.046 (0.036-0.058) |
 
-Same stays, restricted to those with an APACHE IVa score:
+Restricted to stays with an APACHE IVa prediction for that label (eICU stores hospital and ICU predictions separately, so n differs by label):
 
 | label | predictor | n | events | AUROC (95% CI) | AUPRC (95% CI) | Brier (95% CI) |
 | --- | --- | --- | --- | --- | --- | --- |

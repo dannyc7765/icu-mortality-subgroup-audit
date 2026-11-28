@@ -239,7 +239,8 @@ def readme_block(overall: pd.DataFrame, apache: pd.DataFrame, paired: pd.DataFra
             README_START,
             "All stays, pooled out-of-fold predictions (hospital-grouped 5-fold CV):",
             df_to_markdown(view),
-            "Same stays, restricted to those with an APACHE IVa score:",
+            "Restricted to stays with an APACHE IVa prediction for that label (eICU stores "
+            "hospital and ICU predictions separately, so n differs by label):",
             df_to_markdown(apache_view),
             f"Paired bootstrap ({N_BOOT} resamples) of the AUROC difference, model minus "
             "APACHE IVa, on those same stays:",
