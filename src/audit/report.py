@@ -1,0 +1,253 @@
+"""Write reports/REPORT.md, reports/per_hospital.md and the README results block."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import duckdb
+import numpy as np
+import pandas as pd
+
+from audit import config
+from audit.evaluate import GROUPINGS, MIN_EVENTS, N_BOOT, TOO_SMALL
+from audit.markdown import df_to_markdown
+from audit.models import LABELS, N_FOLDS
+
+PREDICTOR_NAMES = {
+    "logistic": "Logistic regression",
+    "hgb": "Gradient boosting",
+    "apache_iva": "APACHE IVa",
+}
+GROUPING_TITLES = {
+    "sex": "Sex",
+    "age_band": "Age band",
+    "ethnicity": "Ethnicity (as recorded in eICU)",
+    "region": "Hospital region",
+    "bed_size": "Hospital bed-size category",
+}
+README_START, README_END = "<!-- results:start -->", "<!-- results:end -->"
+
+
+def fmt(value: float, lo: float = np.nan, hi: float = np.nan) -> str:
+    """Format a metric as '0.696 (0.647-0.743)', or 'n/a' when undefined."""
+    if pd.isna(value):
+        return "n/a"
+    if pd.isna(lo):
+        return f"{value:.3f}"
+    return f"{value:.3f} ({lo:.3f}-{hi:.3f})"
+
+
+def metric_view(table: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    """Turn a metrics table into display columns: keys, n, events, AUROC, AUPRC, Brier, note."""
+    out = table[keys].copy()
+    if "predictor" in out:
+        out["predictor"] = out["predictor"].map(PREDICTOR_NAMES)
+    if "label" in out:
+        out["label"] = out["label"].map(LABELS)
+    out["n"], out["events"] = table["n"], table["events"]
+    for m, name in [("auroc", "AUROC"), ("auprc", "AUPRC"), ("brier", "Brier")]:
+        out[f"{name} (95% CI)"] = [
+            fmt(v, lo, hi)
+            for v, lo, hi in zip(table[m], table[f"{m}_lo"], table[f"{m}_hi"], strict=True)
+        ]
+    out["note"] = table["note"].fillna("")
+    return out
+
+
+def label_comparison(overall: pd.DataFrame, subgroups: pd.DataFrame) -> pd.DataFrame:
+    """Side-by-side Label A vs Label B: events, AUROC, and interpretable subgroup counts."""
+    non_hosp = subgroups[subgroups["grouping"] != "hospitalid"]
+    rows = []
+    for predictor in overall["predictor"].unique():
+        row = {"predictor": PREDICTOR_NAMES[predictor]}
+        for label, title in LABELS.items():
+            o = overall[(overall["label"] == label) & (overall["predictor"] == predictor)].iloc[0]
+            s = non_hosp[(non_hosp["label"] == label) & (non_hosp["predictor"] == predictor)]
+            short = title.split(":")[0]
+            row[f"{short} events"] = int(o["events"])
+            row[f"{short} AUROC (95% CI)"] = fmt(o["auroc"], o["auroc_lo"], o["auroc_hi"])
+            row[f"{short} interpretable subgroups"] = f"{(s['note'] == '').sum()} of {len(s)}"
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def hospital_summary(subgroups: pd.DataFrame) -> pd.DataFrame:
+    """Per label: hospital IDs, how many reach MIN_EVENTS, and the events-per-ID range."""
+    hosp = subgroups[
+        (subgroups["grouping"] == "hospitalid") & (subgroups["predictor"] == "logistic")
+    ]
+    rows = []
+    for label, title in LABELS.items():
+        h = hosp[hosp["label"] == label]
+        rows.append(
+            {
+                "label": title,
+                "hospital IDs": len(h),
+                f"IDs with >= {MIN_EVENTS} events": int((h["events"] >= MIN_EVENTS).sum()),
+                "IDs with 0 events": int((h["events"] == 0).sum()),
+                "max events in one ID": int(h["events"].max()),
+                "median stays per ID": float(h["n"].median()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def interval_sentences(overall: pd.DataFrame, apache: pd.DataFrame) -> list[str]:
+    """Plain statements computed from the CIs (no significance testing is claimed)."""
+    lines = []
+    widths = overall["auroc_hi"] - overall["auroc_lo"]
+    lines.append(
+        f"Overall AUROC 95% intervals are {widths.min():.2f} to {widths.max():.2f} wide "
+        "(on a 0-1 scale), so these intervals alone cannot resolve small differences between "
+        "predictors."
+    )
+    for label, title in LABELS.items():
+        a = apache[apache["label"] == label].set_index("predictor")
+        for model in ["logistic", "hgb"]:
+            separated = a.loc["apache_iva", "auroc_lo"] > a.loc[model, "auroc_hi"]
+            relation = "do not overlap" if separated else "overlap"
+            short, name = title.split(": ")
+            lines.append(
+                f"Label {short} ({name}): the AUROC intervals of APACHE IVa and "
+                f"{PREDICTOR_NAMES[model].lower()} {relation} on the {int(a.loc[model, 'n'])} "
+                "stays with an APACHE score."
+            )
+    return lines
+
+
+def report_markdown(
+    flow: pd.DataFrame, overall: pd.DataFrame, apache: pd.DataFrame, subgroups: pd.DataFrame
+) -> str:
+    """Assemble REPORT.md from the saved tables."""
+    n = int(overall["n"].iloc[0])
+    prevalence = overall[overall["predictor"] == "logistic"][["label", "n", "events"]].copy()
+    prevalence["label"] = prevalence["label"].map(LABELS)
+    prevalence["prevalence %"] = (100 * prevalence["events"] / prevalence["n"]).round(1)
+    parts = [
+        "# ICU mortality subgroup audit: results",
+        "Generated by `python run_all.py` (`src/audit/report.py`). Every number below is read "
+        "from pipeline outputs in `reports/tables/`. Data: eICU-CRD Demo v2.0.1. "
+        "**This is a demo-sized subset; the models are not clinically valid.**",
+        "## How to read this",
+        f"- Models are evaluated with {N_FOLDS}-fold cross-validation grouped by hospital ID: "
+        "every stay is predicted by a model that never saw any stay from its hospital ID. "
+        "Metrics use the pooled out-of-fold predictions, so they describe the modelling "
+        "procedure, not one single fitted model.",
+        f"- 95% CIs come from {N_BOOT} bootstrap resamples of stays (percentile method).",
+        f"- Groups with fewer than {MIN_EVENTS} deaths are marked '{TOO_SMALL}': their point "
+        "estimates are shown but no CI is computed, and they should not be compared.",
+        f"- With {n} stays most intervals are wide. Overlapping intervals are described, "
+        "not tested; this report makes no significance claims.",
+        "## Cohort",
+        df_to_markdown(flow),
+        df_to_markdown(prevalence),
+        "## Overall performance",
+        df_to_markdown(metric_view(overall, ["label", "predictor"])),
+        "## Baseline: APACHE IVa predicted mortality",
+        "APACHE IVa is computed by eICU from first-day data including diagnosis and "
+        "Glasgow Coma Scale, which this project's minimal feature set does not use. It is "
+        "compared on the stays that have an APACHE score.",
+        df_to_markdown(metric_view(apache, ["label", "predictor"])),
+        *[f"- {s}" for s in interval_sentences(overall, apache)],
+        "## Calibration",
+        "![Calibration curves](figures/calibration.png)",
+        "Points are deciles of predicted risk. Points above the dashed line mean the "
+        "predictor under-estimates risk in that decile; below means over-estimates. "
+        "The underlying numbers are the Brier scores in the tables above.",
+        "## Label A vs Label B (definitional choice)",
+        "Same stays, same features, same folds; only the outcome definition changes. "
+        "ICU mortality counts only deaths before ICU discharge, so it has fewer events and "
+        "therefore fewer subgroups large enough to interpret.",
+        df_to_markdown(label_comparison(overall, subgroups)),
+        "## Subgroups",
+    ]
+    for grouping in [g for g in GROUPINGS if g != "hospitalid"]:
+        table = subgroups[subgroups["grouping"] == grouping]
+        parts += [
+            f"### {GROUPING_TITLES[grouping]}",
+            df_to_markdown(metric_view(table, ["group", "label", "predictor"])),
+        ]
+    parts += [
+        "### Hospital ID",
+        "Full per-hospital-ID table: [per_hospital.md](per_hospital.md). Summary:",
+        df_to_markdown(hospital_summary(subgroups)),
+        "## Limitations",
+        "- Demo subset of eICU-CRD; results do not generalize and are not clinically valid.",
+        "- Ethnicity is a single administrative field with coarse categories and an "
+        "'Other/Unknown' group; small groups cannot be evaluated.",
+        "- Hospital identifiers are de-identified (PhysioNet says hospital identifiers were "
+        "removed); per-hospital results describe hospital IDs.",
+        "- Minimal feature set (no diagnosis, GCS, medications, or temperature); models use "
+        "default hyperparameters with no tuning.",
+        "- Missing region / bed size are reported as an 'Unknown' group.",
+    ]
+    return "\n\n".join(parts) + "\n"
+
+
+def per_hospital_markdown(subgroups: pd.DataFrame) -> str:
+    """Full per-hospital-ID table (logistic regression and gradient boosting, both labels)."""
+    hosp = subgroups[subgroups["grouping"] == "hospitalid"]
+    return (
+        "\n\n".join(
+            [
+                "# Per hospital ID results",
+                f"Generated by `src/audit/report.py`. Hospital IDs with fewer than {MIN_EVENTS} "
+                f"deaths are marked '{TOO_SMALL}'.",
+                df_to_markdown(metric_view(hosp, ["group", "label", "predictor"])),
+            ]
+        )
+        + "\n"
+    )
+
+
+def readme_block(overall: pd.DataFrame, apache: pd.DataFrame) -> str:
+    """Results table for the README, built from the same tables as REPORT.md."""
+    view = metric_view(overall, ["label", "predictor"]).drop(columns=["note"])
+    apache_view = metric_view(apache, ["label", "predictor"]).drop(columns=["note"])
+    return "\n\n".join(
+        [
+            README_START,
+            "All stays, pooled out-of-fold predictions (hospital-grouped 5-fold CV):",
+            df_to_markdown(view),
+            "Stays with an APACHE IVa score:",
+            df_to_markdown(apache_view),
+            README_END,
+        ]
+    )
+
+
+def update_readme(block: str) -> None:
+    """Replace the text between the README results markers with block."""
+    path = config.ROOT / "README.md"
+    text = path.read_text(encoding="utf-8")
+    start, end = text.index(README_START), text.index(README_END) + len(README_END)
+    path.write_text(text[:start] + block + text[end:], encoding="utf-8")
+
+
+def read_table(path: Path) -> pd.DataFrame:
+    """Read a metrics CSV; an empty `note` must stay '' (pandas would read it as NaN)."""
+    df = pd.read_csv(path, dtype={"group": str})
+    df["note"] = df["note"].fillna("")
+    return df
+
+
+def run() -> None:
+    """Write REPORT.md, per_hospital.md and the README results block."""
+    tables = config.REPORTS_DIR / "tables"
+    overall = read_table(tables / "overall.csv")
+    apache = read_table(tables / "apache.csv")
+    subgroups = read_table(tables / "subgroups.csv")
+    con = duckdb.connect(str(config.PROCESSED_DB), read_only=True)
+    flow = con.sql("SELECT * FROM cohort_flow ORDER BY step").df()
+    con.close()
+    (config.REPORTS_DIR / "REPORT.md").write_text(
+        report_markdown(flow, overall, apache, subgroups), encoding="utf-8"
+    )
+    (config.REPORTS_DIR / "per_hospital.md").write_text(
+        per_hospital_markdown(subgroups), encoding="utf-8"
+    )
+    update_readme(readme_block(overall, apache))
+
+
+if __name__ == "__main__":
+    run()
