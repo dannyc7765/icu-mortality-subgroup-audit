@@ -136,8 +136,7 @@ judgment call and every problem the tests caught.
 
 ## How this was built
 
-Built with Claude Code (Anthropic's AI coding assistant). I directed the design and reviewed every change;
-design decisions and their reasons are logged in [DECISIONS.md](DECISIONS.md).
+Built with Claude Code. I directed the requirements and reviewed the changes.
 
 ## Citations
 
