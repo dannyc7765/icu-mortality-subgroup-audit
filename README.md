@@ -31,10 +31,20 @@ repository; `scripts/download_data.py` downloads the six tables used into `data/
 PhysioNet describes the demo as "selected from 20 of the larger hospitals"; the downloaded data
 contains 186 distinct hospital IDs. See [DECISIONS.md](DECISIONS.md).
 
-## How to run (Windows PowerShell; use `py` if `python` is not found)
+## How to run
+
+Windows PowerShell (use `py` if `python` is not found):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python run_all.py
+```
+
+macOS / Linux (bash):
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 python run_all.py
 ```
