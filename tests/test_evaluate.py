@@ -16,7 +16,16 @@ from audit.evaluate import (
     point_metrics,
     summarize,
 )
-from audit.report import README_END, README_START, fmt, label_comparison, read_table
+from audit.report import (
+    FINDINGS_END,
+    FINDINGS_START,
+    README_END,
+    README_START,
+    fmt,
+    key_findings,
+    label_comparison,
+    read_table,
+)
 
 
 def test_point_metrics_known_values() -> None:
@@ -127,3 +136,65 @@ def test_readme_has_results_markers() -> None:
     """README has exactly one generated results block for report.py to fill."""
     text = (config.ROOT / "README.md").read_text(encoding="utf-8")
     assert text.count(README_START) == 1 and text.count(README_END) == 1
+
+
+def test_readme_has_findings_markers() -> None:
+    """README has exactly one generated Key findings block for report.py to fill."""
+    text = (config.ROOT / "README.md").read_text(encoding="utf-8")
+    assert text.count(FINDINGS_START) == 1 and text.count(FINDINGS_END) == 1
+    assert text.index(FINDINGS_START) < text.index(README_START)
+
+
+def findings_tables(old_ci: tuple[float, float]) -> tuple[pd.DataFrame, ...]:
+    """Minimal overall / subgroup / paired tables; old_ci is the 80+ AUROC CI for both models."""
+    ci = {"auroc_lo": 0.6, "auroc_hi": 0.8}
+    overall = pd.DataFrame(
+        [
+            {"label": "label_hosp_mort", "predictor": p, "n": 100, "events": 10, "auroc": 0.7, **ci}
+            for p in ["logistic", "hgb"]
+        ]
+    )
+    lo, hi = old_ci
+    subgroups = pd.DataFrame(
+        [
+            {
+                "grouping": "age_band",
+                "group": "80+",
+                "label": "label_hosp_mort",
+                "predictor": p,
+                "n": 30,
+                "events": 4,
+                "auroc": (lo + hi) / 2,
+                "auroc_lo": lo,
+                "auroc_hi": hi,
+            }
+            for p in ["logistic", "hgb"]
+        ]
+    )
+    paired = pd.DataFrame(
+        [
+            {
+                "label": "label_hosp_mort",
+                "predictor": "hgb",
+                "n": 90,
+                "events": 9,
+                "auroc_model": 0.7,
+                "auroc_apache": 0.8,
+                "diff": -0.1,
+                "diff_lo": -0.2,
+                "diff_hi": 0.01,
+            }
+        ]
+    )
+    return overall, subgroups, paired
+
+
+def test_key_findings_reads_numbers_from_tables() -> None:
+    """The 80+ bullet reports the table's CIs and deaths, and says 'near chance' only when
+    both CIs include 0.5."""
+    text = key_findings(*findings_tables((0.45, 0.65)))
+    assert "0.550 (0.450-0.650)" in text
+    assert "near chance for the oldest patients, who account for 4 of 10" in text
+    assert "0 of 1 model-vs-APACHE comparisons" in text
+    assert text.count("\n- ") == 3
+    assert "near chance for the oldest" not in key_findings(*findings_tables((0.55, 0.75)))

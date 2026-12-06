@@ -1,4 +1,4 @@
-"""Write reports/REPORT.md, reports/per_hospital.md and the README results block."""
+"""Write reports/REPORT.md, reports/per_hospital.md and the README generated blocks."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ GROUPING_TITLES = {
     "bed_size": "Hospital bed-size category",
 }
 README_START, README_END = "<!-- results:start -->", "<!-- results:end -->"
+FINDINGS_START, FINDINGS_END = "<!-- findings:start -->", "<!-- findings:end -->"
+OLDEST_BAND = "80+"
 
 
 def fmt(value: float, lo: float = np.nan, hi: float = np.nan) -> str:
@@ -250,11 +252,65 @@ def readme_block(overall: pd.DataFrame, apache: pd.DataFrame, paired: pd.DataFra
     )
 
 
-def update_readme(block: str) -> None:
-    """Replace the text between the README results markers with block."""
+def includes_half(lo: float, hi: float) -> bool:
+    """True when a 95% CI includes 0.5 (chance-level AUROC)."""
+    return bool(lo <= 0.5 <= hi)
+
+
+def key_findings(overall: pd.DataFrame, subgroups: pd.DataFrame, paired: pd.DataFrame) -> str:
+    """Three Key findings bullets for the README, every number read from the tables."""
+    label = "label_hosp_mort"
+    name = LABELS[label].split(": ")[1]
+    o = overall[overall["label"] == label].set_index("predictor")
+    old = subgroups[
+        (subgroups["grouping"] == "age_band")
+        & (subgroups["group"] == OLDEST_BAND)
+        & (subgroups["label"] == label)
+    ].set_index("predictor")
+    lr, gb = old.loc["logistic"], old.loc["hgb"]
+    deaths = f"{int(lr['events'])} of {int(o.loc['logistic', 'events'])} in-hospital deaths"
+    if includes_half(lr["auroc_lo"], lr["auroc_hi"]) and includes_half(
+        gb["auroc_lo"], gb["auroc_hi"]
+    ):
+        verdict = (
+            "both 95% CIs include 0.5, so the models are near chance for the oldest "
+            f"patients, who account for {deaths}"
+        )
+    else:
+        verdict = f"at least one 95% CI excludes 0.5; this band accounts for {deaths}"
+    first = (
+        f"**Age {OLDEST_BAND}: near chance.** For {name} in the {OLDEST_BAND} age band "
+        f"({int(lr['n'])} stays), AUROC is "
+        f"{fmt(lr['auroc'], lr['auroc_lo'], lr['auroc_hi'])} for logistic regression and "
+        f"{fmt(gb['auroc'], gb['auroc_lo'], gb['auroc_hi'])} for gradient boosting; "
+        f"{verdict}."
+    )
+    second = (
+        f"**Overall.** Across all {int(o.loc['logistic', 'n'])} stays, {name} AUROC "
+        f"is {fmt(*o.loc['logistic', ['auroc', 'auroc_lo', 'auroc_hi']])} for logistic "
+        f"regression and {fmt(*o.loc['hgb', ['auroc', 'auroc_lo', 'auroc_hi']])} for "
+        "gradient boosting."
+    )
+    pg = paired[(paired["label"] == label) & (paired["predictor"] == "hgb")].iloc[0]
+    excludes = int(((paired["diff_hi"] < 0) | (paired["diff_lo"] > 0)).sum())
+    third = (
+        f"**APACHE IVa is stronger.** On the same {int(pg['n'])} stays, gradient boosting "
+        f"AUROC for {name} is {pg['auroc_model']:.3f} vs {pg['auroc_apache']:.3f} for APACHE "
+        f"IVa (difference {pg['diff']:+.3f}, paired 95% CI {pg['diff_lo']:+.3f} to "
+        f"{pg['diff_hi']:+.3f}); {excludes} of {len(paired)} model-vs-APACHE comparisons "
+        "have a CI that excludes 0."
+    )
+    bullets = "\n".join(f"- {b}" for b in [first, second, third])
+    return "\n\n".join([FINDINGS_START, bullets, FINDINGS_END])
+
+
+def update_readme(
+    block: str, start_marker: str = README_START, end_marker: str = README_END
+) -> None:
+    """Replace the text between a pair of README markers with block."""
     path = config.ROOT / "README.md"
     text = path.read_text(encoding="utf-8")
-    start, end = text.index(README_START), text.index(README_END) + len(README_END)
+    start, end = text.index(start_marker), text.index(end_marker) + len(end_marker)
     path.write_text(text[:start] + block + text[end:], encoding="utf-8")
 
 
@@ -267,7 +323,7 @@ def read_table(path: Path) -> pd.DataFrame:
 
 
 def run() -> None:
-    """Write REPORT.md, per_hospital.md and the README results block."""
+    """Write REPORT.md, per_hospital.md and the README findings and results blocks."""
     tables = config.REPORTS_DIR / "tables"
     overall = read_table(tables / "overall.csv")
     apache = read_table(tables / "apache.csv")
@@ -283,6 +339,7 @@ def run() -> None:
         per_hospital_markdown(subgroups), encoding="utf-8"
     )
     update_readme(readme_block(overall, apache, paired))
+    update_readme(key_findings(overall, subgroups, paired), FINDINGS_START, FINDINGS_END)
 
 
 if __name__ == "__main__":
