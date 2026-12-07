@@ -1,4 +1,6 @@
-# icu-mortality-subgroup-audit
+# ICU Mortality Subgroup Audit
+
+[![ci](https://github.com/dannyc7765/icu-mortality-subgroup-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/dannyc7765/icu-mortality-subgroup-audit/actions/workflows/ci.yml)
 
 A small, reproducible audit of ICU mortality prediction on the open eICU-CRD Demo:
 **how does a simple model's performance change across patient subgroups, hospital IDs and
@@ -52,6 +54,9 @@ python run_all.py
 `run_all.py` downloads the data, extracts the cohort (`sql/`), runs the validation tests,
 fits the models, evaluates them and writes [reports/REPORT.md](reports/REPORT.md). Most of
 the run time is bootstrap resampling. Random seeds are fixed.
+
+The pytest suite has 91 tests. 54 run in CI on synthetic fixtures; the other 37 check the
+real eICU-CRD Demo data, so they run only after the download and skip themselves in CI.
 
 ## Design in one paragraph
 
