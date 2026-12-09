@@ -1,0 +1,8 @@
+step,rule,stays,stays_removed,hospital_ids,reason
+0,All ICU stays in the demo,2520,0,186,Starting point.
+1,First ICU stay per patient,1841,679,186,One stay per patient keeps observations independent and stops one patient appearing in both train and test folds.
+2,Age recorded,1838,3,186,Age is needed for the adult rule and as a feature.
+3,Age >= 18,1834,4,186,Adult cohort; paediatric physiology differs.
+4,ICU stay >= 24 hours,1232,602,186,"Features use the first 24h, so the stay must last at least that long; this also means no death inside the feature window."
+5,Hospital and ICU discharge status recorded,1216,16,186,Both labels must be known to compare Label A and Label B on the same stays.
+6,ICU and hospital discharge status consistent,1213,3,186,"ICU death with hospital discharge 'Alive' is contradictory; the data can't say which field is wrong, so these stays are excluded."

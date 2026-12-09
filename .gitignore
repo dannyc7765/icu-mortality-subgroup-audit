@@ -1,5 +1,7 @@
 # Data: never commit raw or processed PhysioNet data (ODbL; also keeps the repo small)
 data/
+# ...except the dashboard's aggregate CSVs (AUROC tables and cohort flow, no patient rows)
+!dashboard/data/
 
 # Python
 .venv/
