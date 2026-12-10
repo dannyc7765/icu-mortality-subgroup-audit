@@ -1,0 +1,5 @@
+bar_label,label,model,n,events,auroc_model,auroc_apache,auroc_diff,auroc_diff_lo,auroc_diff_hi
+A: in-hospital mortality | Logistic regression,A: in-hospital mortality,Logistic regression,1014,98,0.7044,0.8382,-0.1338,-0.1914,-0.0781
+A: in-hospital mortality | Gradient boosting,A: in-hospital mortality,Gradient boosting,1014,98,0.7532,0.8382,-0.0851,-0.1394,-0.036
+B: ICU mortality | Logistic regression,B: ICU mortality,Logistic regression,1009,53,0.6963,0.8683,-0.172,-0.2464,-0.0933
+B: ICU mortality | Gradient boosting,B: ICU mortality,Gradient boosting,1009,53,0.7663,0.8683,-0.102,-0.1631,-0.0414

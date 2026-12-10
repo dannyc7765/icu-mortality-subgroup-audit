@@ -1,0 +1,7 @@
+bar_label,label,model,n,events,auroc,auroc_lo,auroc_hi
+A: in-hospital mortality | APACHE IVa,A: in-hospital mortality,APACHE IVa,1014,98,0.8382,0.8008,0.875
+A: in-hospital mortality | Logistic regression,A: in-hospital mortality,Logistic regression,1014,98,0.7044,0.6531,0.7536
+A: in-hospital mortality | Gradient boosting,A: in-hospital mortality,Gradient boosting,1014,98,0.7532,0.7028,0.8009
+B: ICU mortality | APACHE IVa,B: ICU mortality,APACHE IVa,1009,53,0.8683,0.814,0.9113
+B: ICU mortality | Logistic regression,B: ICU mortality,Logistic regression,1009,53,0.6963,0.6147,0.7685
+B: ICU mortality | Gradient boosting,B: ICU mortality,Gradient boosting,1009,53,0.7663,0.6984,0.8297
