@@ -113,6 +113,19 @@ RETURN
 
 Use **Whole number** format for these two, not 3 decimals.
 
+The new **Card** visual has no display-units setting for its callout value, so it would show
+`1213` as "1K". These two text measures format the numbers in full for the cards:
+
+```DAX
+Final cohort stays (display) = FORMAT ( [Final cohort stays], "#,0" )
+```
+
+```DAX
+Distinct hospital IDs (display) = FORMAT ( [Distinct hospital IDs], "#,0" )
+```
+
+They return text, so leave their format as it is.
+
 ### On table `overall_auroc`
 
 ```DAX
@@ -210,7 +223,7 @@ Subgroup chart title =
     & "  ·  " & SELECTEDVALUE ( subgroup_auroc[model], "(pick a model)" )
 ```
 
-You should now have **17 measures**: 2 + 3 + 4 + 3 + 5.
+You should now have **19 measures**: 4 + 3 + 4 + 3 + 5.
 
 ---
 
@@ -218,7 +231,11 @@ You should now have **17 measures**: 2 + 3 + 4 + 3 + 5.
 
 Rename the page: double-click the **Page 1** tab at the bottom → type `Overview` → Enter.
 
-Suggested layout on the default 1280 × 720 canvas:
+**Set the canvas size first.** New pages can default to a larger size. Click an empty part of
+the canvas → **Format page → Canvas settings → Type**: *Custom*, Width `1280`, Height `720`.
+Do this on every page.
+
+Suggested layout on the 1280 × 720 canvas:
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -244,10 +261,10 @@ Properties → Size / Position**.
 ### 3.2 Two cards (final cohort size)
 
 1. Click an empty part of the canvas. In **Visualizations → Build visual**, click the **Card** icon.
-2. Drag the measure **Final cohort stays** into **Fields**.
+2. Drag the measure **Final cohort stays (display)** into **Fields**.
 3. **Format visual → Visual → Category label**: On. Then **General → Title**: Off.
    In the Fields well, double-click the field name and rename it `ICU stays in final cohort`.
-4. Repeat with **Distinct hospital IDs**, renaming it `distinct hospital IDs`.
+4. Repeat with **Distinct hospital IDs (display)**, renaming it `distinct hospital IDs`.
    (Use that wording, not "hospitals". The data only identifies hospital IDs.)
 
 ### 3.3 (A) Cohort flow funnel
@@ -263,6 +280,12 @@ Properties → Size / Position**.
    `reports/cohort_flow.md`.
 6. **Format visual → Visual → Data labels**: On.
    **General → Title → Text**: `Cohort flow (ICU stays remaining after each rule)`.
+
+7. **Stop the funnel filtering the cards.** Clicking a funnel bar would otherwise filter the
+   cards (and the other charts). Select the funnel → **Format → Edit interactions**. Each other
+   visual on the page now shows small icons above it: click the **None** icon (circle with a line
+   through it) on both cards. Do the same on the charts if you don't want them filtered either.
+   Click **Edit interactions** again to finish.
 
 *Prefer a bar chart?* Use **Clustered bar chart** instead, with Y-axis = `rule`, X-axis = `stays`.
 Then go to **More options (…) on the visual → Sort axis → stays → Sort descending**.
@@ -321,6 +344,7 @@ a valid test.
 ## 4. Page 2: "Subgroups"
 
 Add a page: click **+** next to the page tabs at the bottom. Rename it `Subgroups`.
+Set its canvas to 1280 × 720 as in section 3: **Format page → Canvas settings**.
 
 Layout:
 
@@ -424,6 +448,10 @@ not distances from the bar.
    Turn **Markers** off if shown.
 6. Check one bar by hovering it: the error bar's ends should match the lower/upper values in the
    tooltip.
+
+**If you copied an existing chart** to start a new one, the error bars keep pointing at the old
+chart's measures. After swapping in the new X-axis measure, go back to **Analytics → Error bars →
+Options** and re-point **Series**, **Upper bound** and **Lower bound** to the new measures.
 
 ## How to add a reference line
 

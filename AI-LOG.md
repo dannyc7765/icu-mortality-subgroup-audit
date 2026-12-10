@@ -1,0 +1,1 @@
+- Dashboard: the Power BI report (`dashboard/icu_audit.pbix`, PDF export) was built by hand in Power BI Desktop; Claude Code wrote `dashboard/export_csvs.py`, `dashboard/BUILD.md` and these docs.
